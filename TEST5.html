@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Search Player</title>
+<style>
+* { box-sizing:border-box; margin:0; padding:0; font-family:'Helvetica Neue', sans-serif; }
+body { background:#f9f9f9; color:#111; }
+
+header {
+  background:#fff; padding:1rem 2rem; box-shadow:0 2px 5px rgba(0,0,0,0.05);
+  display:flex; justify-content:space-between; flex-wrap:wrap;
+}
+
+header input { 
+  padding:0.5rem 1rem; border-radius:10px; border:1px solid #ddd; width:200px;
+}
+
+header button { 
+  padding:0.5rem 1rem; border-radius:10px; border:none; background:#007aff; color:#fff; cursor:pointer;
+}
+header button:hover { background:#005bb5; }
+
+main { padding:2rem; display:grid; grid-template-columns: repeat(auto-fill,minmax(200px,1fr)); gap:1rem; }
+
+.player-card {
+  background:#fff; border-radius:12px; padding:1rem; box-shadow:0 2px 10px rgba(0,0,0,0.05);
+  cursor:pointer; text-align:center; transition: transform 0.2s;
+}
+.player-card:hover { transform: translateY(-3px); }
+.player-card h2 { color:#007aff; font-size:1.2rem; }
+
+.modal {
+  display:none; position:fixed; top:0; left:0; right:0; bottom:0;
+  background: rgba(0,0,0,0.5); justify-content:center; align-items:center; z-index:2000;
+}
+
+.modal-content {
+  background:#fff; border-radius:12px; max-width:600px; width:90%; padding:2rem;
+  display:flex; flex-direction:column; gap:1rem; position:relative;
+}
+
+.modal-content h2 { text-align:center; color:#007aff; }
+
+.modal-content .category {
+  font-weight:bold; color:#007aff; margin-top:0.8rem;
+}
+
+.modal-content .text { margin-left:0.5rem; white-space:pre-wrap; }
+
+.modal-buttons {
+  display:flex; justify-content:center; gap:1rem; margin-top:1rem;
+}
+
+.modal-buttons button {
+  padding:0.5rem 1rem; border:none; border-radius:10px; cursor:pointer; font-weight:bold;
+}
+.edit-btn { background:#f1c40f; color:#fff; }
+.delete-btn { background:#e74c3c; color:#fff; }
+
+.close-btn {
+  position:absolute; top:10px; right:10px; background:transparent; border:none; font-size:1.5rem; cursor:pointer;
+}
+
+/* FORMULAIRE AJOUT/MODIF */
+#addModal input, #addModal textarea {
+  width:100%; padding:0.7rem; border-radius:8px; border:1px solid #ddd; margin-bottom:0.5rem; font-size:1rem;
+}
+
+#addModal textarea { min-height:60px; }
+
+#addModal button { background:#007aff; color:#fff; padding:0.5rem; border-radius:10px; border:none; cursor:pointer; font-size:1rem; }
+
+@media(max-width:600px){
+  main { grid-template-columns: 1fr; padding:1rem; }
+  header { flex-direction:column; align-items:flex-start; gap:0.5rem; }
+  #addModal input, #addModal textarea { font-size:1rem; padding:0.8rem; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Search Player</h1>
+  <div>
+    <input type="text" id="search" placeholder="Rechercher un joueur...">
+    <button id="addPlayerBtn">Ajouter Joueur</button>
+  </div>
+</header>
+
+<main id="playerList"></main>
+
+<!-- MODAL FICHE -->
+<div class="modal" id="viewModal">
+  <div class="modal-content">
+    <button class="close-btn" id="closeViewModal">&times;</button>
+    <h2 id="viewName"></h2>
+    <div id="viewDetails"></div>
+    <div class="modal-buttons">
+      <button class="edit-btn" id="editBtn">Modifier</button>
+      <button class="delete-btn" id="deleteBtn">Supprimer</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL AJOUT/MODIF -->
+<div class="modal" id="addModal">
+  <div class="modal-content">
+    <button class="close-btn" id="closeAddModal">&times;</button>
+    <h2 id="modalTitle">Ajouter Joueur</h2>
+    <input type="text" id="playerName" placeholder="Prénom / Nom">
+    <textarea id="strengths" placeholder="Points forts"></textarea>
+    <textarea id="weaknesses" placeholder="Points faibles"></textarea>
+    <textarea id="mental" placeholder="Mental / attitude"></textarea>
+    <textarea id="history">Moi: 0 / Joueur: 0</textarea>
+    <textarea id="strategy" placeholder="Stratégie recommandée"></textarea>
+    <button id="savePlayer">Enregistrer</button>
+  </div>
+</div>
+
+<script>
+let players = JSON.parse(localStorage.getItem('players')) || [];
+let editingIndex = null;
+
+const playerList = document.getElementById('playerList');
+const viewModal = document.getElementById('viewModal');
+const viewName = document.getElementById('viewName');
+const viewDetails = document.getElementById('viewDetails');
+const editBtn = document.getElementById('editBtn');
+const deleteBtn = document.getElementById('deleteBtn');
+const closeViewModal = document.getElementById('closeViewModal');
+const addModal = document.getElementById('addModal');
+const modalTitle = document.getElementById('modalTitle');
+const addBtn = document.getElementById('addPlayerBtn');
+const closeAddModal = document.getElementById('closeAddModal');
+const saveBtn = document.getElementById('savePlayer');
+const searchInput = document.getElementById('search');
+
+const nameInput = document.getElementById('playerName');
+const strengthsInput = document.getElementById('strengths');
+const weaknessesInput = document.getElementById('weaknesses');
+const mentalInput = document.getElementById('mental');
+const historyInput = document.getElementById('history');
+const strategyInput = document.getElementById('strategy');
+
+function saveToLocalStorage(){ localStorage.setItem('players', JSON.stringify(players)); }
+
+function clearForm(){
+  nameInput.value=''; strengthsInput.value=''; weaknessesInput.value=''; mentalInput.value='';
+  historyInput.value='Moi: 0 / Joueur: 0'; strategyInput.value='';
+}
+
+function renderPlayers(filter=''){
+  playerList.innerHTML='';
+  players.filter(p=>p.name.toLowerCase().includes(filter.toLowerCase()))
+  .forEach((player,index)=>{
+    const card=document.createElement('div');
+    card.className='player-card';
+    card.innerHTML=`<h2>${player.name}</h2>`;
+    card.addEventListener('click',()=>{
+      viewName.textContent=player.name;
+      viewDetails.innerHTML=
+`<div class="category">Points forts:</div><div class="text">${player.strengths}</div>
+<div class="category">Points faibles:</div><div class="text">${player.weaknesses}</div>
+<div class="category">Mental:</div><div class="text">${player.mental}</div>
+<div class="category">Historique:</div><div class="text">${player.history}</div>
+<div class="category">Stratégie:</div><div class="text">${player.strategy}</div>`;
+      editBtn.onclick=()=>{ openAddModal(true,index); closeView(); };
+      deleteBtn.onclick=()=>{ if(confirm('Supprimer ce joueur ?')){ players.splice(index,1); saveToLocalStorage(); renderPlayers(searchInput.value); closeView(); } };
+      viewModal.style.display='flex';
+    });
+    playerList.appendChild(card);
+  });
+}
+
+function openAddModal(edit=false,index=null){
+  addModal.style.display='flex';
+  if(edit){
+    modalTitle.textContent='Modifier Joueur';
+    const p=players[index];
+    nameInput.value=p.name;
+    strengthsInput.value=p.strengths;
+    weaknessesInput.value=p.weaknesses;
+    mentalInput.value=p.mental;
+    historyInput.value=p.history;
+    strategyInput.value=p.strategy;
+    editingIndex=index;
+  }else{
+    modalTitle.textContent='Ajouter Joueur';
+    clearForm();
+    editingIndex=null;
+  }
+}
+
+function closeView(){ viewModal.style.display='none'; }
+function closeAdd(){ addModal.style.display='none'; }
+
+addBtn.addEventListener('click',()=>openAddModal());
+closeAddModal.addEventListener('click',closeAdd);
+closeViewModal.addEventListener('click',closeView);
+
+saveBtn.addEventListener('click',()=>{
+  const playerData={name:nameInput.value,strengths:strengthsInput.value,weaknesses:weaknessesInput.value,mental:mentalInput.value,history:historyInput.value,strategy:strategyInput.value};
+  if(!playerData.name){ alert('Le prénom / nom est obligatoire'); return; }
+  if(editingIndex!==null){ players[editingIndex]=playerData; }else{ players.push(playerData); }
+  saveToLocalStorage();
+  renderPlayers(searchInput.value);
+  closeAdd();
+});
+
+searchInput.addEventListener('input',()=>renderPlayers(searchInput.value));
+
+window.onclick=function(e){ if(e.target===viewModal) closeView(); if(e.target===addModal) closeAdd(); }
+
+renderPlayers();
+</script>
+
+</body>
+</html>
